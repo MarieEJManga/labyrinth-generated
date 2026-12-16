@@ -1,51 +1,100 @@
-use criterion::{black_box, criterion_group, criterion_main, BenchmarkId, Criterion};
+use criterion::{black_box, criterion_group, criterion_main, Criterion};
 use labyrinth_generated::{shortest_path_astar, shortest_path_bfs};
+use std::fs;
+use std::path::Path;
+use std::time::Duration;
 
-fn generate_grid(n: usize, m: usize, obstacles: bool) -> Vec<Vec<u8>> {
-    let mut grid = vec![vec![b'.'; m]; n];
+fn load_test_cases() -> Vec<(String, Vec<Vec<u8>>, (usize, usize), (usize, usize))> {
+    let directory = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests")
+        .join("inout");
 
-    if obstacles {
-        for r in 1..n {
-            for c in 0..m - 1 {
-                if (r * 31 + c * 17) % 11 == 0 {
-                    grid[r][c] = b'#';
+    let mut files: Vec<_> = fs::read_dir(directory)
+        .expect("Could not read official test directory")
+        .map(|entry| entry.unwrap().path())
+        .filter(|path| path.extension().is_some_and(|ext| ext == "in"))
+        .collect();
+
+    files.sort_by_key(|path| {
+        path.file_stem()
+            .unwrap()
+            .to_string_lossy()
+            .parse::<usize>()
+            .unwrap()
+    });
+
+    files
+        .into_iter()
+        .map(|path| {
+            let input = fs::read_to_string(&path).expect("Could not read test input");
+
+            let mut iter = input.split_whitespace();
+
+            let n: usize = iter.next().unwrap().parse().unwrap();
+            let m: usize = iter.next().unwrap().parse().unwrap();
+
+            let grid: Vec<Vec<u8>> = (0..n)
+                .map(|_| iter.next().unwrap().as_bytes().to_vec())
+                .collect();
+
+            let mut start = None;
+            let mut goal = None;
+
+            for r in 0..n {
+                for c in 0..m {
+                    match grid[r][c] {
+                        b'A' => start = Some((r, c)),
+                        b'B' => goal = Some((r, c)),
+                        _ => {}
+                    }
                 }
             }
-        }
-    }
 
-    grid[0][0] = b'A';
-    grid[n - 1][m - 1] = b'B';
+            let test_name = path.file_stem().unwrap().to_string_lossy().to_string();
 
-    grid
+            (
+                test_name,
+                grid,
+                start.expect("Missing A"),
+                goal.expect("Missing B"),
+            )
+        })
+        .collect()
 }
 
-fn benchmark_algorithms(c: &mut Criterion) {
-    let sizes = [50, 150, 300];
+fn benchmark_official_tests(c: &mut Criterion) {
+    let test_cases = load_test_cases();
 
-    for &size in &sizes {
-        for &obstacles in &[false, true] {
-            let grid = generate_grid(size, size, obstacles);
+    for (test_name, grid, start, goal) in test_cases {
+        // Verify that both algorithms return equally short paths.
+        let bfs_result = shortest_path_bfs(&grid, start, goal);
+        let astar_result = shortest_path_astar(&grid, start, goal);
 
-            let start = (0, 0);
-            let goal = (size - 1, size - 1);
+        assert_eq!(
+            bfs_result.as_ref().map(|p| p.len()),
+            astar_result.as_ref().map(|p| p.len()),
+            "BFS and A* disagree on test case {}",
+            test_name
+        );
 
-            let scenario = if obstacles { "with_obstacles" } else { "open" };
+        let mut group = c.benchmark_group(format!("official_test_{}", test_name));
 
-            let mut group = c.benchmark_group(format!("{}_{}x{}", scenario, size, size));
-
-            group.bench_function(BenchmarkId::new("BFS", size), |b| {
-                b.iter(|| shortest_path_bfs(black_box(&grid), black_box(start), black_box(goal)));
-            });
-
-            group.bench_function(BenchmarkId::new("A_star", size), |b| {
-                b.iter(|| shortest_path_astar(black_box(&grid), black_box(start), black_box(goal)));
-            });
-
-            group.finish();
+        // Give the two largest benchmark cases more measurement time.
+        if test_name == "16" || test_name == "17" {
+            group.measurement_time(Duration::from_secs(10));
         }
+
+        group.bench_function("BFS", |b| {
+            b.iter(|| shortest_path_bfs(black_box(&grid), black_box(start), black_box(goal)));
+        });
+
+        group.bench_function("A_star", |b| {
+            b.iter(|| shortest_path_astar(black_box(&grid), black_box(start), black_box(goal)));
+        });
+
+        group.finish();
     }
 }
 
-criterion_group!(benches, benchmark_algorithms);
+criterion_group!(benches, benchmark_official_tests);
 criterion_main!(benches);

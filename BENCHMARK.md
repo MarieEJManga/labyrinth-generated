@@ -1,84 +1,124 @@
-# Benchmark Analysis – CSES Labyrinth (1193)
+
+# Labyrinth (CSES 1193) – Benchmark Analysis
 
 ## 1. Objective
 
-The objective of this benchmark is to compare two shortest-path algorithms, Breadth-First Search (BFS) and A* Search, when solving the CSES Labyrinth problem.
+The objective of this benchmark is to compare two shortest-path algorithms for the CSES Labyrinth problem:
 
-Both algorithms find a shortest path in an unweighted grid. The benchmark evaluates their execution time under different grid sizes and obstacle configurations.
+- Breadth-First Search (BFS)
+- A* Search using Manhattan distance as its heuristic
+
+Both algorithms find a shortest path from A to B in an unweighted grid.
+
+The comparison examines their execution times using the same official CSES test inputs.
 
 ## 2. Algorithms
 
 ### Breadth-First Search (BFS)
 
-BFS explores neighbouring cells level by level using a FIFO queue (`VecDeque`). Since every movement has equal cost, BFS guarantees a shortest path.
+BFS explores the grid level by level using a FIFO queue (`VecDeque`).
 
-Time complexity: O(N × M)
-
-Space complexity: O(N × M)
+- Time complexity: O(n * m)
+- Space complexity: O(n * m)
+- Guarantees a shortest path in an unweighted grid.
 
 ### A* Search
 
-A* uses a priority queue (`BinaryHeap`) to select the next cell based on its estimated total cost:
+A* uses a priority queue (`BinaryHeap`) and Manhattan distance as its heuristic.
 
-f(n) = g(n) + h(n)
-
-- g(n): Actual distance from the starting position.
-- h(n): Manhattan distance to the destination.
-
-The heuristic is admissible and consistent for a four-directional grid with equal movement costs, so A* finds an optimal path.
-
-Time complexity: O(N × M log(N × M)) for this implementation.
-
-Space complexity: O(N × M), excluding additional heap entries.
+- Worst-case time complexity: O(n * m * log(n * m))
+- Space complexity: O(n * m)
+- Finds an optimal path when using an admissible heuristic.
 
 ## 3. Benchmark Methodology
 
-The benchmarks were implemented using the Criterion framework in Rust.
+Criterion.rs was used to measure execution times.
 
-Both algorithms were executed on identical generated grids.
+The benchmark uses the 17 official CSES test input files downloaded into `tests/inout`.
 
-Six scenarios were evaluated:
+For each test case:
 
-- 50 × 50 open grid
-- 50 × 50 grid with obstacles
-- 150 × 150 open grid
-- 150 × 150 grid with obstacles
-- 300 × 300 open grid
-- 300 × 300 grid with obstacles
+1. The input file is loaded before benchmarking.
+2. The grid, starting position and destination are extracted.
+3. BFS and A* are executed on exactly the same grid.
+4. Their returned path lengths are compared to verify that both algorithms find equally short paths.
+5. Criterion measures the execution time of each algorithm separately.
 
-The obstacle configurations were generated deterministically.
+Each benchmark uses 100 samples. The measurement time for official test cases 16 and 17 was increased to 10 seconds because of their longer execution times.
 
-The benchmarks used `black_box` to reduce compiler optimization effects. Measurements were collected in Rust's optimized benchmark profile.
+Input parsing and file loading are excluded from the measured algorithm execution.
 
-## 4. Benchmark Results
+## 4. Results: Official CSES Test Cases
 
-The following values represent the midpoint estimates of Criterion's reported measurement intervals.
+The following table shows the middle time estimate reported by Criterion for each algorithm.
 
-| Grid | Scenario | BFS | A* |
+| Test case | BFS | A* | Faster |
+|---|---:|---:|---|
+| 1 | 271.92 ns | 293.46 ns | BFS |
+| 2 | 762.48 ns | 1.6731 µs | BFS |
+| 3 | 486.25 ns | 449.32 ns | A* |
+| 4 | 367.16 ns | 300.22 ns | A* |
+| 5 | 547.93 ns | 510.01 ns | A* |
+| 6 | 26.272 ms | 34.660 ms | BFS |
+| 7 | 40.135 ms | 35.521 ms | A* |
+| 8 | 30.300 ms | 31.786 ms | BFS |
+| 9 | 39.509 ms | 47.151 ms | BFS |
+| 10 | 35.655 ms | 41.546 ms | BFS |
+| 11 | 73.514 µs | 95.583 µs | BFS |
+| 12 | 20.397 µs | 26.780 µs | BFS |
+| 13 | 19.923 ms | 23.550 ms | BFS |
+| 14 | 87.391 ns | 95.645 ns | BFS |
+| 15 | 94.302 ns | 97.660 ns | BFS |
+| 16 | 41.315 ms | 82.332 ms | BFS |
+| 17 | 45.727 ms | 95.814 ms | BFS |
+
+## 5. Interpretation
+
+BFS was faster in 13 of the 17 official test cases, while A* was faster in 4 cases.
+
+A* performed better on test cases 3, 4, 5 and 7. This shows that its heuristic can be beneficial for certain grid configurations.
+
+However, BFS performed better on most of the test cases. The difference was particularly noticeable in test cases 16 and 17.
+
+For test case 16:
+- BFS: 41.315 ms
+- A*: 82.332 ms
+
+For test case 17:
+- BFS: 45.727 ms
+- A*: 95.814 ms
+
+The results suggest that the priority-queue operations and heuristic calculations in A* can introduce additional overhead. In these test cases, this overhead outweighed the benefit of heuristic guidance.
+
+The very small test cases also produced execution times in the nanosecond range. Differences at this scale should be interpreted cautiously because measurement overhead and system noise can have a noticeable influence.
+
+Criterion also reported some outliers, so individual timing differences should not automatically be interpreted as statistically significant.
+
+## 6. Additional Synthetic Benchmark
+
+An additional experiment was performed using generated open and obstacle-filled grids of different sizes.
+
+| Grid size | Type | BFS | A* |
 |---|---|---:|---:|
-| 50 × 50 | Open | 27.585 µs | 102.53 µs |
-| 50 × 50 | Obstacles | 26.878 µs | 110.23 µs |
-| 150 × 150 | Open | 241.18 µs | 1.1401 ms |
-| 150 × 150 | Obstacles | 226.47 µs | 1.2313 ms |
-| 300 × 300 | Open | 986.30 µs | 4.9630 ms |
-| 300 × 300 | Obstacles | 889.56 µs | 5.0761 ms |
+| 50 x 50 | Open | 27.585 µs | 102.53 µs |
+| 50 x 50 | Obstacles | 26.878 µs | 110.23 µs |
+| 150 x 150 | Open | 241.18 µs | 1.1401 ms |
+| 150 x 150 | Obstacles | 226.47 µs | 1.2313 ms |
+| 300 x 300 | Open | 986.30 µs | 4.9630 ms |
+| 300 x 300 | Obstacles | 889.56 µs | 5.0761 ms |
 
-## 5. Interpretation of Results
+BFS was faster in all six synthetic benchmark scenarios.
 
-BFS achieved lower execution times than A* in all six benchmark scenarios.
+This experiment provides an additional comparison across controlled grid sizes, while the official CSES benchmark provides measurements using the actual problem test inputs.
 
-For the 50 × 50 open grid, BFS was approximately 3.7 times faster than A*. For the 300 × 300 grid with obstacles, BFS was approximately 5.7 times faster.
+## 7. Conclusion
 
-The results show that although A* uses a heuristic to guide its search towards the destination, maintaining a priority queue introduces additional computational overhead.
+Both BFS and A* correctly find shortest paths in the tested unweighted grids.
 
-BFS performs particularly well in this problem because all movements have equal costs and the grid is unweighted. It can find an optimal path without requiring heuristic calculations or priority-queue operations.
+The official test-case benchmark shows that BFS was faster in 13 out of 17 cases, while A* was faster in 4 cases.
 
-The benchmark also demonstrates that algorithm performance depends on the problem structure. A* can be useful in other pathfinding environments, but its heuristic does not guarantee better execution time than BFS.
+The synthetic benchmark also showed consistently lower execution times for BFS.
 
-## 6. Conclusion
+BFS is therefore the preferred algorithm for the CSES Labyrinth problem because it guarantees a shortest path with O(n * m) time complexity and generally lower execution overhead in these experiments.
 
-Based on the benchmark results, BFS is the better-performing algorithm for the tested CSES Labyrinth scenarios.
-
-It consistently achieved lower execution times and has a simpler implementation. Therefore, BFS was selected for the final CSES submission, while A* was retained as the alternative implementation for comparison.
-
-The results are specific to the generated benchmark grids and the tested execution environment. Further experiments with different obstacle distributions and hardware may produce different results.
+The results demonstrate why benchmarking algorithms with different input cases is important: an algorithm's performance can vary depending on the structure and size of the input.

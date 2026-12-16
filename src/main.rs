@@ -28,12 +28,8 @@ fn main() {
         }
     }
 
-    let directions: [(isize, isize, u8); 4] = [
-        (-1, 0, b'U'),
-        (1, 0, b'D'),
-        (0, -1, b'L'),
-        (0, 1, b'R'),
-    ];
+    let directions: [(isize, isize, u8); 4] =
+        [(-1, 0, b'U'), (1, 0, b'D'), (0, -1, b'L'), (0, 1, b'R')];
 
     let mut visited = vec![vec![false; m]; n];
     let mut parent = vec![vec![None; m]; n];
